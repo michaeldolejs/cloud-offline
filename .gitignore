@@ -1,0 +1,9 @@
+# macOS
+.DS_Store
+
+# Sestavená appka (synchronizuje se přes Dropbox, ne přes git)
+app/build/
+build/
+
+# Zkompilované pomocné binárky
+fpctl

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Cloud Offline</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --ink:#1c1c1a; --mute:#8a8a85; --line:#e6e6e2; --acc:#2f6bff; --off:#1f9d55; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --card:#1f1f1e; --ink:#ecece8; --mute:#8d8d88; --line:#2e2e2c; } }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; background:var(--bg); color:var(--ink); display:flex; height:100vh }
+  aside { width:280px; border-right:1px solid var(--line); padding:20px 14px; overflow:auto; flex:none }
+  main { flex:1; overflow:auto; padding:20px 28px }
+  h1 { font-size:15px; margin:0 6px 4px } .sub { color:var(--mute); font-size:12px; margin:0 6px 18px }
+  .prov { padding:10px; border-radius:8px; cursor:pointer; margin-bottom:4px }
+  .prov:hover { background:var(--card) } .prov.sel { background:var(--card); box-shadow:0 0 0 1px var(--line) }
+  .prov b { display:block; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .prov span { color:var(--mute); font-size:12px }
+  .big { font-size:20px; font-weight:600; color:var(--off) }
+  .navbtn { margin-top:14px; width:100% }
+  button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:6px; padding:4px 9px; cursor:pointer }
+  button:hover { border-color:var(--mute) } button:disabled { opacity:.4; cursor:default }
+  .crumbs { margin-bottom:14px; font-size:13px; display:flex; flex-wrap:wrap; gap:2px; align-items:center }
+  .crumbs a { color:var(--acc); cursor:pointer; text-decoration:none } .crumbs i { color:var(--mute); font-style:normal; margin:0 4px }
+  .bar-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:12px; flex-wrap:wrap }
+  .bar-top label { color:var(--mute); font-size:12px; user-select:none }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:10px; overflow:hidden; box-shadow:0 0 0 1px var(--line) }
+  td { padding:7px 10px; border-top:1px solid var(--line); vertical-align:middle } tr:first-child td { border-top:0 }
+  td.name { max-width:0; min-width:240px; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  td.name a { color:inherit; cursor:pointer; text-decoration:none } td.name a:hover { color:var(--acc) }
+  .ico { display:inline-block; width:18px; color:var(--mute) }
+  .num { white-space:nowrap; text-align:right; font-variant-numeric:tabular-nums }
+  .size { font-weight:600 } .dim { color:var(--mute); font-size:12px }
+  .meter { width:90px; height:6px; background:var(--line); border-radius:3px; overflow:hidden }
+  .meter div { height:100%; background:var(--off) }
+  .acts { white-space:nowrap; text-align:right } .acts button { margin-left:4px }
+  .online td.name { color:var(--mute) }
+  .badge { font-size:11px; padding:1px 6px; border-radius:10px; background:var(--line); color:var(--mute); margin-left:6px }
+  .badge.on { background:color-mix(in srgb, var(--off) 18%, transparent); color:var(--off) }
+  .empty { color:var(--mute); padding:30px; text-align:center }
+  .toast { position:fixed; bottom:18px; right:18px; background:var(--ink); color:var(--bg); padding:8px 14px; border-radius:8px; font-size:13px; opacity:0; transition:.2s }
+  .toast.show { opacity:1 }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Cloud Offline</h1>
+  <p class="sub" id="scanInfo">Skenuji…</p>
+  <div id="provs"></div>
+  <button class="navbtn" id="topBtn">Největší offline soubory</button>
+  <button class="navbtn" id="rescan">Přeskenovat</button>
+</aside>
+<main id="main"><div class="empty">Načítám…</div></main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let status = null, view = { mode: 'dir', path: null, root: null }, onlyOffline = true;
+
+function fmt(b) {
+  if (b == null) return '–';
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (b >= 1000 && i < u.length - 1) { b /= 1000; i++; }
+  return (i ? b.toFixed(b < 10 ? 1 : 0) : b) + ' ' + u[i];
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2500); }
+const api = (p, body) => fetch(p, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) } : {}).then(r => r.json());
+
+async function loadStatus() {
+  status = await api('/api/status');
+  const s = status.scan;
+  $('#scanInfo').textContent = s.state === 'scanning'
+    ? `Skenuji… ${s.progress.toLocaleString('cs')} položek`
+    : s.state === 'done' ? `Sken hotový za ${s.seconds} s` : '';
+  $('#provs').innerHTML = status.providers.map(p => `
+    <div class="prov ${view.root === p.path ? 'sel' : ''}" data-path="${esc(p.path)}">
+      <b>${esc(p.label)}</b>
+      <div class="big">${p.local == null ? '…' : fmt(p.local)}</div>
+      <span>${p.localFiles == null ? '' : `${p.localFiles.toLocaleString('cs')} z ${p.files.toLocaleString('cs')} souborů offline`}</span>
+    </div>`).join('');
+  document.querySelectorAll('.prov').forEach(el => el.onclick = () => openDir(el.dataset.path, el.dataset.path));
+  if (s.state === 'scanning') setTimeout(async () => { await loadStatus(); if (status.scan.state === 'done') render(); }, 1500);
+  return status;
+}
+
+function openDir(path, root) {
+  view = { mode: 'dir', path, root: root || view.root };
+  loadStatus(); render();
+}
+
+function crumbs() {
+  const prov = status.providers.find(p => p.path === view.root);
+  const rel = view.path.slice(view.root.length).split('/').filter(Boolean);
+  let acc = view.root, html = `<a data-p="${esc(acc)}">${esc(prov ? prov.label : 'Root')}</a>`;
+  for (const part of rel) { acc += '/' + part; html += `<i>›</i><a data-p="${esc(acc)}">${esc(part)}</a>`; }
+  return html;
+}
+
+function row(it) {
+  const pct = it.total ? Math.min(100, it.local / it.total * 100) : (it.local ? 100 : 0);
+  const name = it.dir ? `<a data-open="${esc(it.path)}"><span class="ico">▸</span>${esc(it.name)}</a>` : `<span class="ico"></span>${esc(it.name)}`;
+  const state = it.dir
+    ? (it.known ? `<span class="dim">${it.localFiles.toLocaleString('cs')}/${it.files.toLocaleString('cs')}</span>` : `<span class="dim">neznámé</span>`)
+    : (it.dataless ? `<span class="badge">online</span>` : `<span class="badge on">offline</span>`);
+  return `<tr class="${it.local ? '' : 'online'}">
+    <td class="name" title="${esc(it.path)}">${name}</td>
+    <td class="num"><span class="size">${it.local ? fmt(it.local) : ''}</span></td>
+    <td><div class="meter"><div style="width:${pct}%"></div></div></td>
+    <td class="num dim">${fmt(it.total)}</td>
+    <td class="num">${state}</td>
+    <td class="acts">
+      <button data-act="evict" data-p="${esc(it.path)}" ${it.local ? '' : 'disabled'} title="Uvolnit místo – nechat jen v cloudu">Jen online</button>
+      <button data-act="download" data-p="${esc(it.path)}" ${!it.dir && !it.dataless ? 'disabled' : ''} title="Stáhnout do Macu">Stáhnout</button>
+      <button data-act="reveal" data-p="${esc(it.path)}" title="Ukázat ve Finderu">Finder</button>
+    </td></tr>`;
+}
+
+async function render() {
+  const main = $('#main');
+  if (view.mode === 'top') {
+    const { items } = await api('/api/top');
+    main.innerHTML = `<div class="bar-top"><div class="crumbs"><b>Největší offline soubory</b></div></div>
+      <table>${items.map(it => `<tr>
+        <td class="name" title="${esc(it.path)}"><span class="ico"></span>${esc(it.name)}<div class="dim">${esc(it.path.replace(/^.*?CloudStorage\//, ''))}</div></td>
+        <td class="num size">${fmt(it.local)}</td>
+        <td class="acts"><button data-act="evict" data-p="${esc(it.path)}">Jen online</button><button data-act="reveal" data-p="${esc(it.path)}">Finder</button></td>
+      </tr>`).join('') || '<tr><td class="empty">Nic.</td></tr>'}</table>`;
+    return;
+  }
+  if (!view.path) { main.innerHTML = '<div class="empty">Vyber vlevo úložiště.</div>'; return; }
+  const res = await api('/api/list?path=' + encodeURIComponent(view.path));
+  if (res.error) { main.innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
+  const items = onlyOffline ? res.items.filter(i => i.local > 0) : res.items;
+  const hidden = res.items.length - items.length;
+  main.innerHTML = `
+    <div class="bar-top">
+      <div class="crumbs">${crumbs()}</div>
+      <label><input type="checkbox" id="only" ${onlyOffline ? 'checked' : ''}> jen co je offline ${hidden ? `(skryto ${hidden})` : ''}</label>
+    </div>
+    <table>${items.map(row).join('') || '<tr><td class="empty">Tady nic offline není.</td></tr>'}</table>`;
+  $('#only').onchange = e => { onlyOffline = e.target.checked; render(); };
+}
+
+$('#main').addEventListener('click', async e => {
+  const a = e.target.closest('[data-open]'); if (a) return openDir(a.dataset.open);
+  const c = e.target.closest('.crumbs a[data-p]'); if (c) return openDir(c.dataset.p);
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const act = b.dataset.act, p = b.dataset.p, name = p.split('/').pop();
+  if (act === 'reveal') return api('/api/reveal', { path: p });
+  b.disabled = true; b.textContent = '…';
+  const r = await api('/api/' + act, { path: p });
+  toast(r.ok ? (act === 'evict' ? `„${name}“ je teď jen online` : `Stahuji „${name}“…`) : 'Chyba: ' + (r.message || r.error));
+  await loadStatus(); render();
+});
+$('#topBtn').onclick = () => { view = { ...view, mode: 'top' }; render(); };
+$('#rescan').onclick = async () => { await api('/api/rescan', {}); loadStatus(); };
+
+loadStatus().then(s => {
+  const first = s.providers[0];
+  if (first) openDir(first.path, first.path);
+});
+</script>
+</body>
+</html>
