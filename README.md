@@ -1,10 +1,12 @@
+![Cloud Offline](docs/preview.png)
+
 # Cloud Offline
 
-Mac appka, která ukáže, co máš z Dropboxu a Google Drive staženého v Macu (offline), kolik to zabírá místa na disku, a umí soubory přepnout na „jen online“ nebo je stáhnout.
+A Mac app that shows which Dropbox and Google Drive files are downloaded to your Mac (available offline), how much disk space they take, and lets you switch them to online-only or download them.
 
-- Zdroják: `app/CloudOffline.swift`, `app/SelfUpdate.swift`
-- Sestavení: `app/build.sh` (sestaví do `app/build/`, nainstaluje do `~/Applications`)
-- Na druhém Macu: poklepat na `app/build/Nainstalovat.command`, potom se appka aktualizuje sama.
-- Offline/online pozná podle macOS příznaku `SF_DATALESS`.
+- Source: `app/CloudOffline.swift`, `app/SelfUpdate.swift`
+- Build: `app/build.sh` (builds into `app/build/` and installs into `~/Applications`)
+- On a second Mac: double-click `app/build/Nainstalovat.command`; after that the app updates itself.
+- Offline vs. online is detected from the macOS `SF_DATALESS` file flag.
 
-Starší webová verze (Python server): `server.py`, `index.html`, `Cloud Offline.command`.
+Older web version (Python server): `server.py`, `index.html`, `Cloud Offline.command`.
