@@ -266,7 +266,10 @@ enum SideItem: Hashable { case provider(String), top }
 @main
 struct CloudOfflineApp: App {
     @StateObject private var store = Store()
-    init() { SelfUpdate.check(sharedBuild: "Cloud-Offline/app/build") }
+    init() {
+        // a copy from GitHub Releases asks GitHub for new versions; builds from Dropbox update through Dropbox
+        if ReleaseCheck.repo != nil { ReleaseCheck.start() } else { SelfUpdate.check(sharedBuild: "Cloud-Offline/app/build") }
+    }
     var body: some Scene {
         WindowGroup("Cloud Offline") {
             ContentView().environmentObject(store).frame(minWidth: 860, minHeight: 500)
