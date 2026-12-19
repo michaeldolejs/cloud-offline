@@ -1,5 +1,5 @@
-// Cloud Offline — ukáže, co máš z Dropboxu a Google Drive stažené v Macu.
-// Offline/online pozná podle příznaku SF_DATALESS (online-only soubor = dataless).
+// Cloud Offline — shows which Dropbox and Google Drive files are downloaded on this Mac.
+// Offline/online is detected by the SF_DATALESS flag (online-only file = dataless).
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
@@ -50,7 +50,7 @@ func entryName(_ ent: UnsafeMutablePointer<dirent>) -> String {
     return withUnsafeBytes(of: &t) { String(decoding: $0.prefix(len), as: UTF8.self) }
 }
 
-/// Projde strom a spočítá agregace po složkách. Online-only složky nerozbaluje.
+/// Walks the tree and computes per-folder aggregates. Does not expand online-only folders.
 func walk(_ root: String, dirs: inout [String: Agg], top: inout [(Int64, String)], tick: (Int) -> Void) {
     var order: [String] = []
     var stack = [root]
@@ -107,7 +107,7 @@ final class Store: ObservableObject {
     @Published var lastScan: (date: Date, seconds: Double)?
     @Published var version = 0
     @Published var message: String?
-    /// Úložiště, kam macOS appku nepustil (cesta → popis chyby).
+    /// Storages macOS did not let the app into (path → error description).
     @Published var accessErrors: [String: String] = [:]
 
     func scan() {
@@ -122,7 +122,7 @@ final class Store: ObservableObject {
             var dirs: [String: Agg] = [:], top: [(Int64, String)] = []
             var pending = 0
             var errors: [String: String] = [:]
-            let simulateDeny = ProcessInfo.processInfo.environment["CLOUDOFFLINE_SIMULATE_DENY"] != nil // jen pro test návodu
+            let simulateDeny = ProcessInfo.processInfo.environment["CLOUDOFFLINE_SIMULATE_DENY"] != nil // only for testing the help screen
             for r in roots {
                 if simulateDeny { errors[r] = "Operation not permitted (simulated)"; continue }
                 guard let dp = opendir(r) else {
@@ -171,7 +171,7 @@ final class Store: ObservableObject {
         return out
     }
 
-    /// Přepočítá jednu položku a rozdíl propíše do nadřazených složek.
+    /// Recomputes one item and propagates the difference to its parent folders.
     func refresh(_ path: String) async {
         guard let s = statItem(path) else { return }
         let old: Agg, new: Agg
@@ -181,7 +181,7 @@ final class Store: ObservableObject {
             sub = await Task.detached { var d: [String: Agg] = [:]; var t: [(Int64, String)] = []; walk(path, dirs: &d, top: &t) { _ in }; return d }.value
             new = sub[path] ?? Agg()
         } else {
-            // u souboru: starý stav = to, co máme v rodiči nezapočítané nelze zjistit → spočítej rodiče znovu
+            // for a file: the old state cannot be determined from what the parent holds → recompute the parent
             await refresh((path as NSString).deletingLastPathComponent)
             return
         }
@@ -199,7 +199,7 @@ final class Store: ObservableObject {
             do { try FileManager.default.evictUbiquitousItem(at: URL(fileURLWithPath: p)) }
             catch { errs.append((p as NSString).lastPathComponent + ": " + error.localizedDescription) }
         }
-        message = errs.isEmpty ? (paths.count == 1 ? L("“\((paths[0] as NSString).lastPathComponent)” is now online-only", "„\((paths[0] as NSString).lastPathComponent)“ je teď jen online") : L("\(paths.count) items are now online-only", "\(paths.count) položek je teď jen online")) : errs.joined(separator: "\n")
+        message = errs.isEmpty ? (paths.count == 1 ? "“\((paths[0] as NSString).lastPathComponent)” is now online-only" : "\(paths.count) items are now online-only") : errs.joined(separator: "\n")
         Task {
             try? await Task.sleep(for: .milliseconds(600))
             for p in Set(paths.map { (($0 as NSString).deletingLastPathComponent) }).union(paths.filter { statItem($0)?.isDir == true }) {
@@ -214,7 +214,7 @@ final class Store: ObservableObject {
             do { try FileManager.default.startDownloadingUbiquitousItem(at: URL(fileURLWithPath: p)) }
             catch { errs.append((p as NSString).lastPathComponent + ": " + error.localizedDescription) }
         }
-        message = errs.isEmpty ? L("Downloading – refresh with ⌘R", "Stahuji – stav obnovíš přes ⌘R") : errs.joined(separator: "\n")
+        message = errs.isEmpty ? "Downloading – refresh with ⌘R" : errs.joined(separator: "\n")
     }
 
     func reveal(_ paths: [String]) {
@@ -222,14 +222,14 @@ final class Store: ObservableObject {
     }
 }
 
-// Počítadlo skenu zvlášť, ať jeho změny nepřekreslují tabulky.
+// Scan counter kept separate so its changes do not redraw the tables.
 @MainActor final class ScanCounter: ObservableObject { @Published var value = 0 }
 struct CounterText: View {
     @ObservedObject var counter: ScanCounter
-    var body: some View { Text(L("Scanning… ", "Skenuji… ") + num(counter.value)).font(.caption) }
+    var body: some View { Text("Scanning… " + num(counter.value)).font(.caption) }
 }
 
-// Ikony podle typu souboru (nesahá na cloudové soubory, cache podle přípony).
+// Icons by file type (does not touch cloud files; cached by extension).
 @MainActor var iconCache: [String: NSImage] = [:]
 @MainActor func fileIcon(_ path: String, isDir: Bool) -> NSImage {
     let ext = isDir ? "/dir" : (path as NSString).pathExtension.lowercased()
@@ -240,11 +240,7 @@ struct CounterText: View {
     return i
 }
 
-// MARK: - Jazyk: řídí se jazykem systému (první preferovaný jazyk), výchozí angličtina.
-let systemIsCzech = Locale.preferredLanguages.first?.hasPrefix("cs") ?? false
-func L(_ en: String, _ cs: String) -> String { systemIsCzech ? cs : en }
-
-// MARK: - Formátování
+// MARK: - Formatting
 
 func fmt(_ b: Int64) -> String {
     b == 0 ? "—" : ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
@@ -277,7 +273,7 @@ struct CloudOfflineApp: App {
         }
         .commands {
             CommandGroup(after: .toolbar) {
-                Button(L("Rescan All", "Přeskenovat vše")) { store.scan() }.keyboardShortcut("r", modifiers: [.command, .shift])
+                Button("Rescan All") { store.scan() }.keyboardShortcut("r", modifiers: [.command, .shift])
             }
         }
     }
@@ -290,28 +286,28 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $section) {
-                SwiftUI.Section(L("Storage", "Úložiště")) {
+                SwiftUI.Section("Storage") {
                     ForEach(store.providers) { p in
                         let a = store.dirs[p.path]
                         VStack(alignment: .leading, spacing: 2) {
                             Label(p.label, systemImage: p.icon).lineLimit(1)
                             if store.accessErrors[p.path] != nil {
-                                Label(L("No access", "Bez přístupu"), systemImage: "lock.fill")
+                                Label("No access", systemImage: "lock.fill")
                                     .font(.callout.weight(.semibold)).foregroundStyle(.orange)
                             } else {
                                 Text(a.map { fmt($0.local) } ?? "…")
                                     .font(.title3.weight(.semibold)).foregroundStyle(.green)
                             }
-                            if let a, store.accessErrors[p.path] == nil { Text(L("\(num(a.localFiles)) of \(num(a.files)) files", "\(num(a.localFiles)) z \(num(a.files)) souborů")).font(.caption).foregroundStyle(.secondary) }
+                            if let a, store.accessErrors[p.path] == nil { Text("\(num(a.localFiles)) of \(num(a.files)) files").font(.caption).foregroundStyle(.secondary) }
                         }
                         .padding(.vertical, 3)
                         .tag(SideItem.provider(p.path))
                     }
                 }
-                SwiftUI.Section(L("Overview", "Přehled")) {
-                    Label(L("Largest Offline Files", "Největší offline soubory"), systemImage: "arrow.down.circle").tag(SideItem.top)
+                SwiftUI.Section("Overview") {
+                    Label("Largest Offline Files", systemImage: "arrow.down.circle").tag(SideItem.top)
                 }
-                SwiftUI.Section(L("Disk", "Disk")) { DiskChart() }
+                SwiftUI.Section("Disk") { DiskChart() }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack {
@@ -319,11 +315,11 @@ struct ContentView: View {
                         ProgressView().controlSize(.small)
                         CounterText(counter: store.counter)
                     } else if let l = store.lastScan {
-                        Text(L("Scanned in \(Int(l.seconds)) s · ", "Sken za \(Int(l.seconds)) s · ") + l.date.formatted(date: .omitted, time: .shortened)).font(.caption)
+                        Text("Scanned in \(Int(l.seconds)) s · " + l.date.formatted(date: .omitted, time: .shortened)).font(.caption)
                     }
                     Spacer()
                     Button { store.scan() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.borderless).disabled(store.scanning).help(L("Rescan all (⇧⌘R)", "Přeskenovat vše (⇧⌘R)"))
+                        .buttonStyle(.borderless).disabled(store.scanning).help("Rescan all (⇧⌘R)")
                 }
                 .foregroundStyle(.secondary).padding(10)
             }
@@ -337,7 +333,7 @@ struct ContentView: View {
                     FolderView(root: root).id(root)
                 }
             case .top: TopView()
-            case nil: Text(L("Select a storage", "Vyber úložiště")).foregroundStyle(.secondary)
+            case nil: Text("Select a storage").foregroundStyle(.secondary)
             }
         }
         .onAppear {
@@ -354,7 +350,7 @@ struct ContentView: View {
     }
 }
 
-/// Návod, když macOS appce nepovolil číst úložiště (typicky chybí Plný přístup k disku).
+/// Help screen shown when macOS did not allow the app to read a storage (typically Full Disk Access is missing).
 struct AccessHelp: View {
     @EnvironmentObject var store: Store
     let root: String
@@ -364,25 +360,23 @@ struct AccessHelp: View {
         let name = store.providers.first { $0.path == root }?.label ?? (root as NSString).lastPathComponent
         VStack(spacing: 14) {
             Image(systemName: "lock.trianglebadge.exclamationmark").font(.system(size: 44)).foregroundStyle(.orange)
-            Text(L("Cloud Offline can’t read \(name)", "Cloud Offline nemůže číst \(name)")).font(.title2.weight(.semibold))
-            Text(L("macOS blocked access to this folder. Allow it in System Settings → Privacy & Security → Full Disk Access: turn on Cloud Offline (add it with + if it’s missing), then quit and reopen the app.",
-                   "macOS appce zablokoval přístup k této složce. Povol ho v Nastavení systému → Soukromí a zabezpečení → Plný přístup k disku: zapni Cloud Offline (když tam chybí, přidej ho přes +). Pak appku ukonči a znovu otevři."))
+            Text("Cloud Offline can’t read \(name)").font(.title2.weight(.semibold))
+            Text("macOS blocked access to this folder. Allow it in System Settings → Privacy & Security → Full Disk Access: turn on Cloud Offline (add it with + if it’s missing), then quit and reopen the app.")
                 .multilineTextAlignment(.center).frame(maxWidth: 480).foregroundStyle(.secondary)
             Text(error).font(.caption.monospaced()).foregroundStyle(.tertiary)
             HStack {
-                Button(L("Open Privacy Settings", "Otevřít nastavení soukromí")) {
+                Button("Open Privacy Settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!)
                 }.buttonStyle(.borderedProminent)
-                Button(L("Show App in Finder", "Ukázat appku ve Finderu")) {
+                Button("Show App in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 }
-                Button(L("Quit & Reopen", "Ukončit a znovu otevřít")) { relaunch() }
-                Button(L("Try Again", "Zkusit znovu")) { store.scan() }
+                Button("Quit & Reopen") { relaunch() }
+                Button("Try Again") { store.scan() }
             }
-            Text(L("Still nothing? “Ask Again” resets this app’s privacy decisions so macOS asks once more.",
-                   "Pořád nic? „Zeptat se znovu“ smaže rozhodnutí o soukromí pro tuhle appku a macOS se zeptá znovu."))
+            Text("Still nothing? “Ask Again” resets this app’s privacy decisions so macOS asks once more.")
                 .font(.caption).foregroundStyle(.secondary).padding(.top, 8)
-            Button(L("Ask Again", "Zeptat se znovu")) {
+            Button("Ask Again") {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
                 p.arguments = ["reset", "All", Bundle.main.bundleIdentifier ?? "local.michael.cloudoffline"]
@@ -422,15 +416,15 @@ struct FolderView: View {
                     .disabled(path == root).buttonStyle(.borderless).keyboardShortcut("[", modifiers: .command)
                 breadcrumbs
                 Spacer()
-                Toggle(L("Offline only", "Jen offline"), isOn: $onlyOffline).toggleStyle(.switch).controlSize(.small)
+                Toggle("Offline only", isOn: $onlyOffline).toggleStyle(.switch).controlSize(.small)
                 if onlyOffline, items.count - shown.count > 0 {
-                    Text(L("\(items.count - shown.count) hidden", "skryto \(items.count - shown.count)")).font(.caption).foregroundStyle(.secondary)
+                    Text("\(items.count - shown.count) hidden").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             Divider()
             Table(shown, selection: $selection, sortOrder: $sort) {
-                TableColumn(L("Name", "Název"), value: \.name) { it in
+                TableColumn("Name", value: \.name) { it in
                     HStack(spacing: 6) {
                         Image(nsImage: fileIcon(it.path, isDir: it.isDir)).resizable().frame(width: 16, height: 16)
                         Text(it.name).lineLimit(1).truncationMode(.middle)
@@ -443,10 +437,10 @@ struct FolderView: View {
                 TableColumn("") { it in
                     Meter(value: it.total > 0 ? Double(it.local) / Double(it.total) : (it.local > 0 ? 1 : 0))
                 }.width(min: 60, ideal: 90)
-                TableColumn(L("Total", "Celkem"), value: \.total) { it in
+                TableColumn("Total", value: \.total) { it in
                     Text(fmt(it.total)).foregroundStyle(.secondary).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
                 }.width(min: 70, ideal: 80)
-                TableColumn(L("Status", "Stav")) { it in
+                TableColumn("Status") { it in
                     if it.isDir {
                         Text(it.known ? "\(num(it.agg.localFiles)) / \(num(it.agg.files))" : (it.dataless ? "online" : "…"))
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -469,14 +463,14 @@ struct FolderView: View {
         .toolbar {
             ToolbarItemGroup {
                 let sel = Array(selection)
-                Button { store.evict(sel) } label: { Label(L("Online Only", "Jen online"), systemImage: "icloud") }
-                    .disabled(sel.isEmpty).help(L("Free up space – keep only in the cloud", "Uvolnit místo – nechat jen v cloudu"))
-                Button { store.download(sel) } label: { Label(L("Download", "Stáhnout"), systemImage: "icloud.and.arrow.down") }
-                    .disabled(sel.isEmpty).help(L("Download to this Mac", "Stáhnout do Macu"))
+                Button { store.evict(sel) } label: { Label("Online Only", systemImage: "icloud") }
+                    .disabled(sel.isEmpty).help("Free up space – keep only in the cloud")
+                Button { store.download(sel) } label: { Label("Download", systemImage: "icloud.and.arrow.down") }
+                    .disabled(sel.isEmpty).help("Download to this Mac")
                 Button { store.reveal(sel.isEmpty ? [path] : sel) } label: { Label("Finder", systemImage: "folder") }
-                    .help(L("Show in Finder", "Ukázat ve Finderu"))
-                Button { Task { await store.refresh(path) } } label: { Label(L("Refresh", "Obnovit"), systemImage: "arrow.clockwise") }
-                    .keyboardShortcut("r").help(L("Refresh this folder (⌘R)", "Obnovit tuto složku (⌘R)"))
+                    .help("Show in Finder")
+                Button { Task { await store.refresh(path) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .keyboardShortcut("r").help("Refresh this folder (⌘R)")
             }
         }
         .navigationTitle((path as NSString).lastPathComponent)
@@ -491,10 +485,10 @@ struct FolderView: View {
 
     @ViewBuilder func actions(_ ids: [String]) -> some View {
         if !ids.isEmpty {
-            Button(L("Make Online-Only", "Nechat jen online")) { store.evict(ids) }
-            Button(L("Make Available Offline", "Stáhnout offline")) { store.download(ids) }
+            Button("Make Online-Only") { store.evict(ids) }
+            Button("Make Available Offline") { store.download(ids) }
             Divider()
-            Button(L("Show in Finder", "Ukázat ve Finderu")) { store.reveal(ids) }
+            Button("Show in Finder") { store.reveal(ids) }
         }
     }
 
@@ -543,10 +537,10 @@ struct DiskChart: View {
             }
             .frame(height: 14)
             ForEach(clouds, id: \.0) { c in legend(c.2, c.0, c.1) }
-            legend(Color.gray.opacity(0.55), L("Other data", "Ostatní data"), other)
-            legend(Color.gray.opacity(0.15), L("Available", "Volné"), free)
+            legend(Color.gray.opacity(0.55), "Other data", other)
+            legend(Color.gray.opacity(0.15), "Available", free)
             if total > 0 {
-                Text(L("Offline cloud files use \(Int((Double(cloudSum) / Double(total) * 100).rounded())) % of the disk", "Cloud offline zabírá \(Int((Double(cloudSum) / Double(total) * 100).rounded())) % disku"))
+                Text("Offline cloud files use \(Int((Double(cloudSum) / Double(total) * 100).rounded())) % of the disk")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -585,7 +579,7 @@ struct TopView: View {
 
     var body: some View {
         Table(rows, selection: $selection) {
-            TableColumn(L("File", "Soubor")) { r in
+            TableColumn("File") { r in
                 HStack(spacing: 8) {
                     Image(nsImage: fileIcon(r.path, isDir: false)).resizable().frame(width: 18, height: 18)
                     VStack(alignment: .leading, spacing: 1) {
@@ -601,19 +595,19 @@ struct TopView: View {
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if !ids.isEmpty {
-                Button(L("Make Online-Only", "Nechat jen online")) { store.evict(Array(ids)) }
-                Button(L("Show in Finder", "Ukázat ve Finderu")) { store.reveal(Array(ids)) }
+                Button("Make Online-Only") { store.evict(Array(ids)) }
+                Button("Show in Finder") { store.reveal(Array(ids)) }
             }
         } primaryAction: { ids in store.reveal(Array(ids)) }
         .toolbar {
             ToolbarItemGroup {
-                Button { store.evict(Array(selection)) } label: { Label(L("Online Only", "Jen online"), systemImage: "icloud") }
+                Button { store.evict(Array(selection)) } label: { Label("Online Only", systemImage: "icloud") }
                     .disabled(selection.isEmpty)
                 Button { store.reveal(Array(selection)) } label: { Label("Finder", systemImage: "folder") }
                     .disabled(selection.isEmpty)
             }
         }
-        .navigationTitle(L("Largest Offline Files", "Největší offline soubory"))
-        .overlay { if store.top.isEmpty { Text(store.scanning ? L("Scanning…", "Skenuji…") : L("Nothing here", "Nic")).foregroundStyle(.secondary) } }
+        .navigationTitle("Largest Offline Files")
+        .overlay { if store.top.isEmpty { Text(store.scanning ? "Scanning…" : "Nothing here").foregroundStyle(.secondary) } }
     }
 }

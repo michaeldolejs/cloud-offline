@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Cloud Offline — ukáže, co máš z Dropboxu a Google Drive stažené lokálně.
+"""Cloud Offline — shows which Dropbox and Google Drive files are downloaded locally.
 
-Spuštění: python3 server.py  (otevře http://127.0.0.1:8765)
-Pozná offline soubory podle macOS příznaku SF_DATALESS (online-only = dataless).
+Run: python3 server.py  (opens http://127.0.0.1:8765)
+Offline files are detected by the macOS SF_DATALESS flag (online-only = dataless).
 """
 import heapq
 import json
@@ -42,7 +42,7 @@ def providers():
 
 
 class Scan:
-    """Agregace po složkách: lokální/celková velikost a počty."""
+    """Per-folder aggregates: local/total size and counts."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -68,7 +68,7 @@ class Scan:
             self.finished = time.time()
 
     def _walk(self, root, dirs, top):
-        # iterativní post-order: nejdřív posbírat, pak agregovat zdola
+        # iterative post-order: collect first, then aggregate bottom-up
         order, stack = [], [root]
         while stack:
             d = stack.pop()
@@ -164,7 +164,7 @@ def run_helper(action, path):
 
 
 def refresh_entry(path):
-    """Po změně přepočítej jednu položku a propaguj rozdíl do rodičů."""
+    """After a change, recompute one item and propagate the difference to its parents."""
     if os.path.isdir(path):
         tmp = Scan()
         dirs, top = {}, []
@@ -182,7 +182,7 @@ def refresh_entry(path):
             return
         old = None
     if old is None:
-        return  # u souborů neznáme předchozí stav přesně → stačí přeskenovat složku
+        return  # for files the previous state is not known exactly → just rescan the folder
     delta = [n - o for n, o in zip(new, old)]
     p = os.path.dirname(path)
     with SCAN.lock:
@@ -273,11 +273,11 @@ def main():
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
-        print("Server už běží – otevírám prohlížeč.")
+        print("Server is already running – opening the browser.")
         webbrowser.open(f"http://127.0.0.1:{PORT}")
         return
     url = f"http://127.0.0.1:{PORT}"
-    print("Cloud Offline běží na", url, "(Ctrl+C ukončí)")
+    print("Cloud Offline is running at", url, "(Ctrl+C to quit)")
     if "--no-open" not in sys.argv:
         webbrowser.open(url)
     try:

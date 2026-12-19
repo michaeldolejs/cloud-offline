@@ -3,7 +3,7 @@ import AppKit
 /// Keeps every Mac on the newest build. The finished app lives in Dropbox
 /// (…/___CODING-PROJECTS/<project>/build), so a build made on one Mac arrives on the other.
 /// At launch the installed copy compares build numbers (CFBundleVersion, a build timestamp);
-/// when the shared build is newer, it runs the Nainstalovat.command next to it, which
+/// when the shared build is newer, it runs the Install.command next to it, which
 /// reinstalls and reopens the app, and quits.
 enum SelfUpdate {
     static func check(sharedBuild relativePath: String) {
@@ -14,7 +14,7 @@ enum SelfUpdate {
                   me.deletingLastPathComponent().resolvingSymlinksInPath().path != dir.resolvingSymlinksInPath().path
             else { return }
             let shared = dir.appendingPathComponent(me.lastPathComponent)
-            let installer = dir.appendingPathComponent("Nainstalovat.command")
+            let installer = dir.appendingPathComponent("Install.command")
             guard FileManager.default.fileExists(atPath: installer.path),
                   let sharedBundle = Bundle(url: shared),
                   buildNumber(sharedBundle) > buildNumber(Bundle.main),

@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds "Cloud Offline.app" into build/ and installs it into ~/Applications.
-# build/ syncs through Dropbox: on any Mac double-click build/Nainstalovat.command once,
+# build/ syncs through Dropbox: on any Mac double-click build/Install.command once,
 # after that the installed app updates itself whenever a newer build lands here.
 set -e
 cd "$(dirname "$0")"
@@ -16,7 +16,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
-  <key>CFBundleLocalizations</key><array><string>en</string><string>cs</string></array>
+  <key>CFBundleLocalizations</key><array><string>en</string></array>
   <key>CFBundleName</key><string>Cloud Offline</string>
   <key>CFBundleDisplayName</key><string>Cloud Offline</string>
   <key>CFBundleIdentifier</key><string>local.michael.cloudoffline</string>
@@ -33,5 +33,7 @@ PLIST
 rm -rf build/tmp
 xattr -cr "$APP"
 codesign --force --deep -s - "$APP"
-cp Nainstalovat.command build/ && chmod +x build/Nainstalovat.command
-zsh build/Nainstalovat.command
+cp Install.command build/ && chmod +x build/Install.command
+# transition: older installed builds on other Macs still look for the old installer name
+cp Install.command build/Nainstalovat.command && chmod +x build/Nainstalovat.command
+zsh build/Install.command

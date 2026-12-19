@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="cs">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Cloud Offline</title>
@@ -46,10 +46,10 @@
   <h1>Cloud Offline</h1>
   <p class="sub" id="scanInfo">Skenuji…</p>
   <div id="provs"></div>
-  <button class="navbtn" id="topBtn">Největší offline soubory</button>
-  <button class="navbtn" id="rescan">Přeskenovat</button>
+  <button class="navbtn" id="topBtn">Largest offline files</button>
+  <button class="navbtn" id="rescan">Rescan</button>
 </aside>
-<main id="main"><div class="empty">Načítám…</div></main>
+<main id="main"><div class="empty">Loading…</div></main>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -70,13 +70,13 @@ async function loadStatus() {
   status = await api('/api/status');
   const s = status.scan;
   $('#scanInfo').textContent = s.state === 'scanning'
-    ? `Skenuji… ${s.progress.toLocaleString('cs')} položek`
-    : s.state === 'done' ? `Sken hotový za ${s.seconds} s` : '';
+    ? `Scanning… ${s.progress.toLocaleString()} items`
+    : s.state === 'done' ? `Scan finished in ${s.seconds} s` : '';
   $('#provs').innerHTML = status.providers.map(p => `
     <div class="prov ${view.root === p.path ? 'sel' : ''}" data-path="${esc(p.path)}">
       <b>${esc(p.label)}</b>
       <div class="big">${p.local == null ? '…' : fmt(p.local)}</div>
-      <span>${p.localFiles == null ? '' : `${p.localFiles.toLocaleString('cs')} z ${p.files.toLocaleString('cs')} souborů offline`}</span>
+      <span>${p.localFiles == null ? '' : `${p.localFiles.toLocaleString()} of ${p.files.toLocaleString()} files offline`}</span>
     </div>`).join('');
   document.querySelectorAll('.prov').forEach(el => el.onclick = () => openDir(el.dataset.path, el.dataset.path));
   if (s.state === 'scanning') setTimeout(async () => { await loadStatus(); if (status.scan.state === 'done') render(); }, 1500);
@@ -100,7 +100,7 @@ function row(it) {
   const pct = it.total ? Math.min(100, it.local / it.total * 100) : (it.local ? 100 : 0);
   const name = it.dir ? `<a data-open="${esc(it.path)}"><span class="ico">▸</span>${esc(it.name)}</a>` : `<span class="ico"></span>${esc(it.name)}`;
   const state = it.dir
-    ? (it.known ? `<span class="dim">${it.localFiles.toLocaleString('cs')}/${it.files.toLocaleString('cs')}</span>` : `<span class="dim">neznámé</span>`)
+    ? (it.known ? `<span class="dim">${it.localFiles.toLocaleString('cs')}/${it.files.toLocaleString('cs')}</span>` : `<span class="dim">unknown</span>`)
     : (it.dataless ? `<span class="badge">online</span>` : `<span class="badge on">offline</span>`);
   return `<tr class="${it.local ? '' : 'online'}">
     <td class="name" title="${esc(it.path)}">${name}</td>
@@ -109,9 +109,9 @@ function row(it) {
     <td class="num dim">${fmt(it.total)}</td>
     <td class="num">${state}</td>
     <td class="acts">
-      <button data-act="evict" data-p="${esc(it.path)}" ${it.local ? '' : 'disabled'} title="Uvolnit místo – nechat jen v cloudu">Jen online</button>
-      <button data-act="download" data-p="${esc(it.path)}" ${!it.dir && !it.dataless ? 'disabled' : ''} title="Stáhnout do Macu">Stáhnout</button>
-      <button data-act="reveal" data-p="${esc(it.path)}" title="Ukázat ve Finderu">Finder</button>
+      <button data-act="evict" data-p="${esc(it.path)}" ${it.local ? '' : 'disabled'} title="Free up space – keep only in the cloud">Online only</button>
+      <button data-act="download" data-p="${esc(it.path)}" ${!it.dir && !it.dataless ? 'disabled' : ''} title="Download to this Mac">Download</button>
+      <button data-act="reveal" data-p="${esc(it.path)}" title="Show in Finder">Finder</button>
     </td></tr>`;
 }
 
@@ -119,7 +119,7 @@ async function render() {
   const main = $('#main');
   if (view.mode === 'top') {
     const { items } = await api('/api/top');
-    main.innerHTML = `<div class="bar-top"><div class="crumbs"><b>Největší offline soubory</b></div></div>
+    main.innerHTML = `<div class="bar-top"><div class="crumbs"><b>Largest offline files</b></div></div>
       <table>${items.map(it => `<tr>
         <td class="name" title="${esc(it.path)}"><span class="ico"></span>${esc(it.name)}<div class="dim">${esc(it.path.replace(/^.*?CloudStorage\//, ''))}</div></td>
         <td class="num size">${fmt(it.local)}</td>
@@ -127,7 +127,7 @@ async function render() {
       </tr>`).join('') || '<tr><td class="empty">Nic.</td></tr>'}</table>`;
     return;
   }
-  if (!view.path) { main.innerHTML = '<div class="empty">Vyber vlevo úložiště.</div>'; return; }
+  if (!view.path) { main.innerHTML = '<div class="empty">Select a storage on the left.</div>'; return; }
   const res = await api('/api/list?path=' + encodeURIComponent(view.path));
   if (res.error) { main.innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
   const items = onlyOffline ? res.items.filter(i => i.local > 0) : res.items;
@@ -137,7 +137,7 @@ async function render() {
       <div class="crumbs">${crumbs()}</div>
       <label><input type="checkbox" id="only" ${onlyOffline ? 'checked' : ''}> jen co je offline ${hidden ? `(skryto ${hidden})` : ''}</label>
     </div>
-    <table>${items.map(row).join('') || '<tr><td class="empty">Tady nic offline není.</td></tr>'}</table>`;
+    <table>${items.map(row).join('') || '<tr><td class="empty">Nothing is offline here.</td></tr>'}</table>`;
   $('#only').onchange = e => { onlyOffline = e.target.checked; render(); };
 }
 
@@ -149,7 +149,7 @@ $('#main').addEventListener('click', async e => {
   if (act === 'reveal') return api('/api/reveal', { path: p });
   b.disabled = true; b.textContent = '…';
   const r = await api('/api/' + act, { path: p });
-  toast(r.ok ? (act === 'evict' ? `„${name}“ je teď jen online` : `Stahuji „${name}“…`) : 'Chyba: ' + (r.message || r.error));
+  toast(r.ok ? (act === 'evict' ? `“${name}” is now online-only` : `Downloading “${name}”…`) : 'Error: ' + (r.message || r.error));
   await loadStatus(); render();
 });
 $('#topBtn').onclick = () => { view = { ...view, mode: 'top' }; render(); };
