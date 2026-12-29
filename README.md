@@ -20,3 +20,7 @@ When a new version comes out, Cloud Offline tells you and offers the download.
 - Offline vs. online is detected from the macOS `SF_DATALESS` file flag.
 
 Older web version (Python server): `server.py`, `index.html`, `Cloud Offline.command`.
+
+## Contact
+
+Questions or problems: [michael.dolejs@me.com](mailto:michael.dolejs@me.com)
