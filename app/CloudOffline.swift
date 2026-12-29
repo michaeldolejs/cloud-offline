@@ -267,7 +267,7 @@ enum SideItem: Hashable { case provider(String), top }
 struct CloudOfflineApp: App {
     @StateObject private var store = Store()
     init() {
-        // a copy from GitHub Releases asks GitHub for new versions; builds from Dropbox update through Dropbox
+        // a copy from GitHub Releases asks GitHub for new versions; local builds update from the build folder
         if ReleaseCheck.repo != nil { ReleaseCheck.start() } else { SelfUpdate.check(sharedBuild: "Cloud-Offline/app/build") }
     }
     var body: some Scene {

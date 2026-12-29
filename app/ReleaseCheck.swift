@@ -3,7 +3,7 @@ import AppKit
 /// Update notice for copies downloaded from GitHub Releases.
 /// The release workflow writes the repository into Info.plist (key `GitHubRepo`). Such a copy
 /// asks GitHub for the latest release at most once a day and, when it is newer, offers to download it.
-/// Builds made on Michael's Macs have no key: they update through Dropbox instead.
+/// Local builds have no key: they update from the build folder instead.
 enum ReleaseCheck {
     private static let lastKey = "ReleaseCheck.lastCheck"
     private static let skipKey = "ReleaseCheck.skippedVersion"

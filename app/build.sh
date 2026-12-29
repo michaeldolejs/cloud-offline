@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds "Cloud Offline.app" into build/ and installs it into ~/Applications.
-# build/ syncs through Dropbox: on any Mac double-click build/Install.command once,
+# To install a finished build, double-click build/Install.command once,
 # after that the installed app updates itself whenever a newer build lands here.
 # Release mode (GitHub Actions): RELEASE_VERSION=1.2 GITHUB_REPO=owner/repo ./build.sh
 #   builds a universal app and packs build/Cloud-Offline-<version>.dmg; installs nothing.
@@ -43,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 rm -rf build/tmp
 if [[ -n "$RELEASE_VERSION" ]]; then
-  # A downloaded copy checks GitHub for new versions instead of Dropbox.
+  # A downloaded copy checks GitHub for new versions instead of the build folder.
   /usr/libexec/PlistBuddy -c "Add :GitHubRepo string ${GITHUB_REPO:-michaeldolejs/cloud-offline}" "$APP/Contents/Info.plist"
 fi
 xattr -cr "$APP"

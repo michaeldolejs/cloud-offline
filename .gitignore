@@ -1,7 +1,7 @@
 # macOS
 .DS_Store
 
-# Built app (synced through Dropbox, not git)
+# Built app (not kept in git)
 app/build/
 build/
 

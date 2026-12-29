@@ -1,7 +1,7 @@
 import AppKit
 
-/// Keeps every Mac on the newest build. The finished app lives in Dropbox
-/// (…/___CODING-PROJECTS/<project>/build), so a build made on one Mac arrives on the other.
+/// Keeps the installed app on the newest local build. The finished app lives in
+/// the project's build folder, which may be in a synced cloud folder.
 /// At launch the installed copy compares build numbers (CFBundleVersion, a build timestamp);
 /// when the shared build is newer, it runs the Install.command next to it, which
 /// reinstalls and reopens the app, and quits.
@@ -10,7 +10,7 @@ enum SelfUpdate {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
             let me = Bundle.main.bundleURL
             guard me.pathExtension == "app", let dir = sharedFolder(relativePath),
-                  // started straight from Dropbox: nothing to update
+                  // started straight from the build folder: nothing to update
                   me.deletingLastPathComponent().resolvingSymlinksInPath().path != dir.resolvingSymlinksInPath().path
             else { return }
             let shared = dir.appendingPathComponent(me.lastPathComponent)
@@ -32,7 +32,7 @@ enum SelfUpdate {
         }
     }
 
-    /// …/Dropbox/___CODING-PROJECTS/<relativePath>, wherever Dropbox lives on this Mac.
+    /// The project's build folder, wherever the synced folder lives on this Mac.
     private static func sharedFolder(_ relativePath: String) -> URL? {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
@@ -49,7 +49,7 @@ enum SelfUpdate {
         Int64(b.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
     }
 
-    /// Dropbox writes files one by one: only take a build that has been quiet for a minute.
+    /// Cloud sync writes files one by one: only take a build that has been quiet for a minute.
     private static func settled(_ b: Bundle) -> Bool {
         guard let exe = b.executableURL,
               let date = (try? exe.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
